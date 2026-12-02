@@ -1,0 +1,16 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  pruebas:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sintaxis
+        run: |
+          bash -n disk-guard.sh install.sh uninstall.sh tests/run.sh
+          sed "s|__SCRIPT__|/x|;s|__HOME__|/h|" launchd/local.disk-guard.plist.template | plutil -lint -
+      - name: Pruebas
+        run: tests/run.sh

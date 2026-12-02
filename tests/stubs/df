@@ -1,0 +1,4 @@
+#!/bin/bash
+# df falso: la columna "Available" (4.ª) es $FAKE_FREE_GB.
+echo "Filesystem 1G-blocks Used Available Capacity Mounted on"
+echo "/dev/fake 228 100 ${FAKE_FREE_GB:-10} 50% /System/Volumes/Data"

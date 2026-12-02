@@ -1,0 +1,14 @@
+# Copia este archivo a ~/.config/disk-guard/config y deja solo lo que quieras cambiar.
+# Se lee como shell. Los valores de abajo son los de omisión.
+
+UMBRAL_GB=25          # limpia si quedan menos de estos GB libres
+ESPERA_HORAS=3        # no repite la limpieza antes de este tiempo
+IMAGENES_EDAD=72h     # borra imágenes de Docker sin uso más viejas que esto
+LIMPIAR_DOCKER=1      # 0 para no tocar Docker
+LIMPIAR_CACHES=1      # 0 para no tocar las cachés de Homebrew, npm, bun y PlatformIO
+
+# Temporales propios que se acumulan en el directorio temporal del usuario
+# (el de `getconf DARWIN_USER_TEMP_DIR`). Nombres con comodines, separados por espacio.
+# Por omisión no se borra ninguno.
+#TEMP_PATRONES="build-* tmp-*"
+#TEMP_EDAD_MIN=1440   # solo si tienen más de estos minutos
