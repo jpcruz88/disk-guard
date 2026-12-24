@@ -13,7 +13,8 @@
 # Configuración opcional: ~/.config/disk-guard/config (se lee como shell).
 # Todas las opciones están documentadas en el README.
 
-export PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.bun/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+# Las pruebas vacían DISK_GUARD_PATH para no encontrar nunca las herramientas reales.
+export PATH="$PATH:${DISK_GUARD_PATH-/opt/homebrew/bin:/usr/local/bin:$HOME/.bun/bin}:/usr/bin:/bin:/usr/sbin:/sbin"
 
 # --- Valores por omisión (la configuración los puede cambiar) ---
 UMBRAL_GB=25                 # limpia si hay menos de estos GB libres
@@ -69,8 +70,19 @@ ejecutar() {
     fi
 }
 
+# Con un contexto remoto, `docker` habla con otra máquina: limpiarla no libera este disco
+# y borraría imágenes de un servidor.
+docker_es_local() {
+    local destino="${DOCKER_HOST:-$(docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)}"
+    case "$destino" in unix://*) return 0 ;; *) return 1 ;; esac
+}
+
 limpiar_docker() {
     existe docker || return 0
+    if ! docker_es_local; then
+        log "Docker apunta a otra máquina, se omite"
+        return 0
+    fi
     if ! docker info >/dev/null 2>&1; then
         log "Docker no está corriendo, se omite"
         return 0

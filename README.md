@@ -28,6 +28,7 @@ Si desarrollas con Docker, el disco se llena con cosas que no ves: cada build de
 
 - **Volúmenes de Docker con nombre.** Ahí viven tus bases de datos. Nunca se borran.
 - Contenedores (en marcha o parados) y las imágenes que usan.
+- El Docker de otra máquina: si tu contexto es remoto (`ssh://`, `tcp://`), se omite.
 - Tus proyectos, `node_modules`, `~/Library/Caches` y cualquier otra carpeta que no esté en la tabla de arriba, salvo lo que tú declares en la [limpieza por proyecto](#limpieza-por-proyecto).
 
 > **Ojo:** una imagen de Docker que construiste solo en local y llevas más de 72 h sin usar se borra, y no se puede volver a bajar de ningún registro. Si no quieres eso, pon `LIMPIAR_DOCKER=0` o sube `IMAGENES_EDAD`.

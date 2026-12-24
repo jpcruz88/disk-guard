@@ -99,7 +99,10 @@ def leer_uso():
     fiable = os.path.realpath(os.getcwd()) in carpetas
 
     montajes = []
-    if shutil.which("docker"):
+    # Un Docker remoto monta carpetas de otra máquina; no dice nada de estas.
+    destino = os.environ.get("DOCKER_HOST") or correr(
+        ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"], 10)[1]
+    if destino.startswith("unix://"):
         codigo, ids = correr(["docker", "ps", "-q"])
         if codigo == 0 and ids.split():
             codigo, salida = correr(["docker", "inspect", "--format",
