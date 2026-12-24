@@ -101,5 +101,49 @@ nuevo_entorno
 echo 'UMBRAL_GB=5' > "$CASA/config"; DISK_GUARD_CONFIG="$CASA/config" FAKE_FREE_GB=10 bash "$SCRIPT"
 [ ! -s "$CALLS" ] && ok "la configuración baja el umbral" || falla "la configuración baja el umbral"
 
+# 12. Proyectos: por omisión solo informa; borra únicamente si el usuario lo activó
+export DISK_GUARD_PROYECTOS_PY="$AQUI/../proyectos.py"
+proyecto_falso() {
+    nuevo_entorno
+    export FAKE_FREE_GB=100
+    P="$(cd "$CASA" && pwd -P)/mis proyectos/app"
+    mkdir -p "$P/.next"; git -C "$P" init -q -b main
+    echo ".next/" > "$P/.gitignore"; echo x > "$P/.next/a"
+    echo '{"regenerable": [{"ruta": ".next", "dias": 2}]}' > "$P/limpieza.json"
+    git -C "$P" add .; git -C "$P" -c user.name=p -c user.email=p@example.com commit -qm x
+    touch -t 202001010000 "$P/.next/a" "$P/.next" "$P/.git/logs/HEAD"
+    printf 'PROYECTOS_RAICES="%s"\n' "$CASA/mis proyectos" > "$CASA/config"
+    export DISK_GUARD_CONFIG="$CASA/config"
+}
+proyecto_falso; bash "$SCRIPT"
+[ -e "$P/.next/a" ] && ok "sin activar no borra compilaciones" || falla "sin activar no borra compilaciones"
+grep -q "borraría.*\.next" "$HOME/Library/Logs/disk-guard-proyectos.log" \
+    && ok "deja el informe" || falla "deja el informe"
+afirma_llamo    "avisa del primer informe" '^osascript'
+afirma_no_llamo "con espacio de sobra no toca Docker" '^docker (builder|image)'
+: > "$CALLS"; bash "$SCRIPT"
+[ ! -s "$CALLS" ] && ok "revisa proyectos una vez al día" || falla "revisa proyectos una vez al día"
+
+# Si macOS no deja leer una carpeta (disco externo desde launchd), espera a que lo haga la terminal
+proyecto_falso; chmod 000 "$CASA/mis proyectos"; bash "$SCRIPT"
+chmod 755 "$CASA/mis proyectos"; ANTES_LOG=$(ls "$HOME/Library/Logs"); bash "$SCRIPT"
+[ -z "$ANTES_LOG" ] && [ -s "$HOME/Library/Logs/disk-guard-proyectos.log" ] && ok "sin permiso de lectura no gasta la revisión del día" \
+    || falla "sin permiso de lectura no gasta la revisión del día"
+proyecto_falso; chmod 000 "$CASA/mis proyectos"
+touch -t 202001010000 "$HOME/.disk-guard-proyectos"; bash "$SCRIPT"
+grep -q "no se puede leer" "$HOME/Library/Logs/disk-guard-proyectos.log" 2>/dev/null \
+    && ok "si pasan dos días sin poder leer, lo dice" || falla "si pasan dos días sin poder leer, lo dice"
+chmod 755 "$CASA/mis proyectos"
+proyecto_falso; FAKE_FREE_GB=10 bash "$SCRIPT" --diario
+[ -e "$HOME/.disk-guard-proyectos" ] && [ ! -e "$HOME/.disk-guard-ultima" ] \
+    && ok "--diario revisa proyectos y no limpia cachés" || falla "--diario revisa proyectos y no limpia cachés"
+
+proyecto_falso; echo 'PROYECTOS_BORRAR=1' >> "$CASA/config"
+bash "$SCRIPT" --proyectos --simular > /dev/null
+[ -e "$P/.next/a" ] && ok "--simular manda sobre PROYECTOS_BORRAR" || falla "--simular manda sobre PROYECTOS_BORRAR"
+bash "$SCRIPT"
+[ ! -e "$P/.next" ] && [ -e "$P/limpieza.json" ] && ok "activado borra solo lo declarado" || falla "activado borra solo lo declarado"
+bash "$SCRIPT" --informe | grep -q "borrado.*\.next" && ok "--informe enseña el último" || falla "--informe enseña el último"
+
 echo; echo "$N pruebas, $FALLAS fallas"
 [ "$FALLAS" = 0 ]

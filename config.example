@@ -7,6 +7,11 @@ IMAGENES_EDAD=72h     # borra imágenes de Docker sin uso más viejas que esto
 LIMPIAR_DOCKER=1      # 0 para no tocar Docker
 LIMPIAR_CACHES=1      # 0 para no tocar las cachés de Homebrew, npm, bun y PlatformIO
 
+# Limpieza por proyecto (ver «Limpieza por proyecto» en el README). Varias carpetas: separadas por «:».
+#PROYECTOS_RAICES="$HOME/Proyectos"    # dónde buscar proyectos; vacío = no se revisan
+#PROYECTOS_CARPETAS="$HOME/salidas"    # carpetas de fuera donde un limpieza.json puede caducar cosas
+#PROYECTOS_BORRAR=0                    # 0 solo informa; 1 borra
+
 # Temporales propios que se acumulan en el directorio temporal del usuario
 # (el de `getconf DARWIN_USER_TEMP_DIR`). Nombres con comodines, separados por espacio.
 # Por omisión no se borra ninguno.
