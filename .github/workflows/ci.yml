@@ -13,4 +13,6 @@ jobs:
           bash -n disk-guard.sh install.sh uninstall.sh tests/run.sh
           sed "s|__SCRIPT__|/x|;s|__HOME__|/h|" launchd/local.disk-guard.plist.template | plutil -lint -
       - name: Pruebas
-        run: tests/run.sh
+        run: |
+          tests/run.sh
+          /usr/bin/python3 tests/test_proyectos.py

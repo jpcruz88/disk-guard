@@ -8,9 +8,11 @@ PREFIX="${PREFIX:-$HOME/.local/bin}"
 DESTINO="$PREFIX/disk-guard"
 PLIST="$HOME/Library/LaunchAgents/local.disk-guard.plist"
 CONFIG_DIR="$HOME/.config/disk-guard"
+DATOS="$HOME/.local/share/disk-guard"
 
-mkdir -p "$PREFIX" "$CONFIG_DIR" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
+mkdir -p "$PREFIX" "$CONFIG_DIR" "$DATOS" "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
 install -m 755 "$AQUI/disk-guard.sh" "$DESTINO"
+install -m 644 "$AQUI/proyectos.py" "$DATOS/proyectos.py"
 [ -f "$CONFIG_DIR/config" ] || cp "$AQUI/config.example" "$CONFIG_DIR/config"
 
 sed -e "s|__SCRIPT__|$DESTINO|" -e "s|__HOME__|$HOME|" \

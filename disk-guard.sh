@@ -6,6 +6,9 @@
 #   disk-guard.sh             limpia solo si quedan menos de UMBRAL_GB libres
 #   disk-guard.sh --now       limpia aunque haya espacio
 #   disk-guard.sh --simular   muestra qué haría, sin borrar nada (se puede combinar con --now)
+#   disk-guard.sh --proyectos revisa ahora los proyectos (con --simular solo informa)
+#   disk-guard.sh --diario    revisa los proyectos si hoy no se ha hecho, y nada más
+#   disk-guard.sh --informe   enseña el último informe de proyectos
 #
 # Configuración opcional: ~/.config/disk-guard/config (se lee como shell).
 # Todas las opciones están documentadas en el README.
@@ -20,6 +23,9 @@ TEMP_PATRONES=""             # nombres (glob) a borrar en el directorio temporal
 TEMP_EDAD_MIN=1440           # los temporales deben tener más de estos minutos
 LIMPIAR_DOCKER=1
 LIMPIAR_CACHES=1             # Homebrew, npm, bun y PlatformIO
+PROYECTOS_RAICES=""          # carpetas con proyectos, separadas por «:»; vacío = no se revisan
+PROYECTOS_CARPETAS=""        # carpetas fuera de los proyectos donde pueden caducar cosas
+PROYECTOS_BORRAR=0           # 0 solo informa; 1 borra lo que cumpla limpieza.json
 
 CONFIG="${DISK_GUARD_CONFIG:-$HOME/.config/disk-guard/config}"
 [ -f "$CONFIG" ] && . "$CONFIG"
@@ -29,13 +35,23 @@ TEMP_PATRONES="${DISK_GUARD_TEMP_PATTERNS:-$TEMP_PATRONES}"
 
 LOG="$HOME/Library/Logs/disk-guard.log"
 MARCA="$HOME/.disk-guard-ultima"
+LOG_PROYECTOS="$HOME/Library/Logs/disk-guard-proyectos.log"
+MARCA_PROYECTOS="$HOME/.disk-guard-proyectos"
+MARCA_AVISO="$HOME/.disk-guard-proyectos-aviso"
+PROYECTOS_PY="${DISK_GUARD_PROYECTOS_PY:-$HOME/.local/share/disk-guard/proyectos.py}"
 
 FORZAR=false
 SIMULAR=false
+PROYECTOS=false
+INFORME=false
+DIARIO=false
 for arg in "$@"; do
     case "$arg" in
         --now) FORZAR=true ;;
         --simular) SIMULAR=true ;;
+        --proyectos) PROYECTOS=true ;;
+        --informe) INFORME=true ;;
+        --diario) DIARIO=true ;;
         *) echo "Opción desconocida: $arg" >&2; exit 2 ;;
     esac
 done
@@ -96,13 +112,64 @@ limpiar_caches() {
     ejecutar rm -rf "$HOME/.npm/_npx" "$HOME/.bun/install/cache" "$HOME/.platformio/.cache"
 }
 
+# Horas desde que se tocó un archivo; muchas si no existe.
+horas_de() {
+    [ -f "$1" ] || { echo 999999; return; }
+    echo $(( ($(date +%s) - $(stat -f %m "$1")) / 3600 ))
+}
+
+notificar() { osascript -e "display notification \"$1\" with title \"disk-guard\" sound name \"Glass\"" 2>/dev/null; }
+
+# Las reglas viven en el limpieza.json de cada proyecto; aquí solo se decide si se borra.
+revisar_proyectos() {
+    [ -n "$PROYECTOS_RAICES" ] && [ -f "$PROYECTOS_PY" ] && existe python3 || return 0
+    local salida borrar="" tamano
+    [ "$PROYECTOS_BORRAR" = 1 ] && ! $SIMULAR && borrar="--borrar"
+    mkdir -p "$(dirname "$LOG_PROYECTOS")"
+    $SIMULAR || touch "$MARCA_PROYECTOS"
+    # shellcheck disable=SC2086  # $borrar vacío no debe contar como argumento
+    if ! salida=$(DISK_GUARD_RAICES="$PROYECTOS_RAICES" DISK_GUARD_CARPETAS="$PROYECTOS_CARPETAS" \
+                  nice -n 15 python3 "$PROYECTOS_PY" $borrar 2>> "$LOG_PROYECTOS"); then
+        echo "$(date '+%Y-%m-%d %H:%M:%S') la revisión de proyectos falló" | tee -a "$LOG_PROYECTOS"
+        return 1
+    fi
+    echo "$salida" >> "$LOG_PROYECTOS"
+    $PROYECTOS && { echo "$salida"; return 0; }
+    # Si solo informa, avisa una vez por semana; si borró algo, ese mismo día.
+    tamano=$(echo "$salida" | head -1 | sed 's/^[^·]*· //')
+    if [ -n "$borrar" ]; then
+        echo "$salida" | grep -q '^  borrado ·' && notificar "Proyectos: $tamano."
+    elif [ "$(horas_de "$MARCA_AVISO")" -ge 168 ]; then
+        touch "$MARCA_AVISO"
+        notificar "Proyectos: $tamano. Detalle: disk-guard --informe"
+    fi
+    return 0
+}
+
+# Una vez al día. macOS no deja que launchd lea discos externos: en ese caso se espera
+# a que una terminal corra --diario, y si en dos días nadie lo hizo se revisa y se avisa.
+toca_revisar() {
+    [ -n "$PROYECTOS_RAICES" ] || return 1
+    local horas raiz raices
+    [ -f "$MARCA_PROYECTOS" ] || touch -t "$(date -v-23H '+%Y%m%d%H%M')" "$MARCA_PROYECTOS"
+    horas=$(horas_de "$MARCA_PROYECTOS")
+    [ "$horas" -ge 23 ] || return 1
+    [ "$horas" -ge 48 ] && return 0
+    IFS=: read -ra raices <<< "$PROYECTOS_RAICES"
+    for raiz in "${raices[@]}"; do
+        ls "$raiz" >/dev/null 2>&1 || return 1
+    done
+}
+
+if $INFORME; then python3 "$PROYECTOS_PY" --informe; exit; fi
+if $PROYECTOS; then revisar_proyectos; exit; fi
+if ! $SIMULAR && toca_revisar; then revisar_proyectos; fi
+$DIARIO && exit 0
+
 ANTES=$(libres_gb)
 if ! $FORZAR; then
     [ "$ANTES" -ge "$UMBRAL_GB" ] && exit 0
-    if [ -f "$MARCA" ]; then
-        EDAD=$(( ($(date +%s) - $(stat -f %m "$MARCA")) / 3600 ))
-        [ "$EDAD" -lt "$ESPERA_HORAS" ] && exit 0
-    fi
+    [ "$(horas_de "$MARCA")" -lt "$ESPERA_HORAS" ] && exit 0
 fi
 
 if $SIMULAR; then
@@ -120,5 +187,5 @@ $SIMULAR && exit 0
 
 DESPUES=$(libres_gb)
 log "Limpieza terminada (${DESPUES} GB libres, ganó $((DESPUES - ANTES)) GB)"
-osascript -e "display notification \"Había ${ANTES} GB libres, ahora ${DESPUES} GB.\" with title \"disk-guard\" sound name \"Glass\"" 2>/dev/null
+notificar "Había ${ANTES} GB libres, ahora ${DESPUES} GB."
 exit 0
