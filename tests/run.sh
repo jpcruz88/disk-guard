@@ -17,6 +17,8 @@ nuevo_entorno() {
     export DISK_GUARD_TMPDIR="$TMPD"
     export DISK_GUARD_CONFIG="$CASA/no-existe"
     export PATH="$AQUI/stubs:/usr/bin:/bin:/usr/sbin:/sbin"
+    export DISK_GUARD_PATH=""   # sin esto el guion encontraría el Docker y el brew de verdad
+    unset DOCKER_HOST FAKE_DOCKER_HOST
     export FAKE_FREE_GB=10
     export FAKE_VOLUMES=""
     : > "$CALLS"
@@ -95,6 +97,16 @@ nuevo_entorno; mkdir "$CASA/vacio"
 for c in df osascript; do ln -s "$AQUI/stubs/$c" "$CASA/vacio/$c"; done
 PATH="$CASA/vacio:/usr/bin:/bin:/usr/sbin:/sbin" bash "$SCRIPT"; RC=$?
 [ "$RC" = 0 ] && ok "sin Docker termina bien" || falla "sin Docker termina bien (salida $RC)"
+[ ! -s "$CALLS" ] || ! grep -qv '^osascript' "$CALLS" && ! grep -q "Docker" "$HOME/Library/Logs/disk-guard.log" \
+    && ok "la prueba no alcanza el Docker real" || falla "la prueba no alcanza el Docker real"
+
+# 10b. Un Docker de otra máquina no se limpia: su disco no es el que está lleno
+for remoto in "ssh://usuario@servidor" "tcp://10.0.0.2:2375"; do
+    nuevo_entorno; FAKE_DOCKER_HOST="$remoto" bash "$SCRIPT"
+    afirma_no_llamo "no limpia Docker remoto (${remoto%%:*})" '^docker (builder|image|volume rm)'
+done
+nuevo_entorno; DOCKER_HOST="ssh://usuario@servidor" bash "$SCRIPT"
+afirma_no_llamo "no limpia Docker remoto (DOCKER_HOST)" '^docker (builder|image|volume rm)'
 
 # 11. El archivo de configuración cambia el umbral
 nuevo_entorno

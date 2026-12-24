@@ -2,6 +2,7 @@
 # docker falso: anota la llamada; "info" funciona y "volume ls" devuelve $FAKE_VOLUMES.
 case "$1 $2" in
   "info "*) exit 0 ;;
+  "context inspect") echo "${FAKE_DOCKER_HOST:-unix:///var/run/docker.sock}"; exit 0 ;;
   "volume ls") [ -n "$FAKE_VOLUMES" ] && echo "$FAKE_VOLUMES"; exit 0 ;;
 esac
 echo "docker $*" >> "$CALLS"
